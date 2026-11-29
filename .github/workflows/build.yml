@@ -1,0 +1,46 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Compilar
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Renomear APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk AlarmeWhats.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AlarmeWhats-apk
+          path: AlarmeWhats.apk
+
+      # Publica o APK numa "Release" para baixar direto pelo navegador do celular.
+      - name: Publicar release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" AlarmeWhats.apk \
+            --title "Alarme Whats ($TAG)" \
+            --notes "Commit ${GITHUB_SHA::7}. Baixe o AlarmeWhats.apk e instale no celular." \
+            --latest
