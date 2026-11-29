@@ -16,26 +16,42 @@ object Matcher {
     fun clean(s: String): String =
         s.replace(invisible, "").replace(countSuffix, "").replace(spaces, " ").trim()
 
-    private fun norm(s: String): String =
+    fun norm(s: String): String =
         Normalizer.normalize(clean(s), Normalizer.Form.NFD)
             .replace(accents, "")
             .lowercase(Locale.ROOT)
 
-    private fun digits(s: String) = s.filter { it.isDigit() }
+    fun digits(s: String) = s.filter { it.isDigit() }
 
-    private fun looksLikeNumber(s: String) =
-        digits(s).length >= 8 && s.none { it.isLetter() }
+    private fun looksLikeNumber(s: String) = digits(s).length >= 8 && s.none { it.isLetter() }
+
+    private fun sameNumber(a: String, b: String): Boolean {
+        val da = digits(a)
+        val db = digits(b)
+        if (da.length < 8 || db.length < 8) return false
+        // Compara os últimos 8 dígitos: aceita com ou sem +55, DDD e o 9 extra.
+        return da.takeLast(8) == db.takeLast(8)
+    }
 
     /**
-     * Nome: igualdade ignorando maiúsculas, acentos e espaços extras.
-     * Número: compara só os dígitos, aceitando com ou sem +55 / DDD.
+     * [names]: nomes vistos na notificação. [numbers]: números vistos (ex.: identificador do WhatsApp).
+     * Nome: igualdade ignorando maiúsculas, acentos e espaços extras. Número: últimos 8 dígitos.
      */
-    fun matches(entry: String, sender: String): Boolean {
+    fun matches(rule: Rule, names: List<String>, numbers: List<String>): Boolean {
+        val entry = rule.name
         if (looksLikeNumber(entry)) {
-            val d = digits(entry)
-            val sd = digits(sender)
-            return sd.length >= 8 && (sd.endsWith(d) || d.endsWith(sd))
+            if ((names + numbers).any { sameNumber(entry, it) }) return true
+        } else if (names.any { norm(it) == norm(entry) }) {
+            return true
         }
-        return norm(entry) == norm(sender)
+        val phone = rule.phone ?: return false
+        return (names.filter { looksLikeNumber(it) } + numbers).any { sameNumber(phone, it) }
+    }
+
+    fun initials(name: String): String {
+        val n = clean(name)
+        if (n.isEmpty() || n.first() == '+' || n.first().isDigit()) return "#"
+        val parts = n.split(' ').filter { it.isNotBlank() && it.first().isLetter() }
+        return parts.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { n.take(1).uppercase() }
     }
 }
