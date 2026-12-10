@@ -26,7 +26,10 @@ object Store {
         if (::sp.isInitialized) return
         sp = c.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
         _rules.value = loadRules()
-        _settings.value = loadSettings()
+        _settings.value = loadSettings().let { st ->
+            // Limpa avisos do WhatsApp que entraram como "pessoas" na v3.
+            st.copy(recent = st.recent.filter { r -> r.name.firstOrNull()?.let { it.isLetterOrDigit() || it == '+' } == true })
+        }
     }
 
     // ---------- Regras ----------

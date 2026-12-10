@@ -41,6 +41,15 @@ class WaListener : NotificationListenerService() {
         }
     }
 
+    /** Títulos que o WhatsApp usa para avisos, não para pessoas (ex.: "📣 Mencionou você"). */
+    private fun isSystemTitle(t: String): Boolean {
+        val n = Matcher.norm(t).trim { !it.isLetterOrDigit() }
+        if (n.startsWith("whatsapp")) return true
+        if (t.firstOrNull()?.let { !it.isLetterOrDigit() && it != '+' } == true) return true
+        val words = listOf("mencionou voce", "mentioned you", "respondeu a voce", "replied to you", "reagiu", "reacted", "voce")
+        return words.any { n == it || n.startsWith("$it ") || n.endsWith(" $it") }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName !in waPackages) return
         val n = sbn.notification ?: return
@@ -66,7 +75,7 @@ class WaListener : NotificationListenerService() {
         val names = buildList {
             msgSender?.let { add(Matcher.clean(it)) }
             if (!isGroup && title != null) add(Matcher.clean(title))
-        }.filter { it.isNotBlank() && !it.startsWith("WhatsApp", ignoreCase = true) }.distinct()
+        }.filter { it.isNotBlank() && !isSystemTitle(it) }.distinct()
         // Identificadores do WhatsApp para a conversa (ex.: "5511999999999@s.whatsapp.net").
         // Servem para reconhecer a pessoa mesmo que o nome na agenda seja diferente.
         val ids = buildList {

@@ -343,7 +343,7 @@ fun SettingsScreen(perms: PermState) {
             "Instalou pelo APK e o Android mostrou “Configuração restrita”? Vá em Configurações > Apps > Alarme Whats > ⋮ > Permitir configurações restritas.",
             fontSize = 12.sp, color = C.muted,
         )
-        Text("Versão 3.0", fontSize = 12.sp, color = C.muted)
+        Text("Versão 3.1", fontSize = 12.sp, color = C.muted)
     }
 }
 

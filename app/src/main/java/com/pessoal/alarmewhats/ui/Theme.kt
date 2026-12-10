@@ -38,7 +38,7 @@ object C {
     val raised = Color(0xFF343746)
     val field = Color(0xFF44475A)       // "current line"
     val text = Color(0xFFF8F8F2)        // foreground
-    val muted = Color(0xFF8B93C1)       // comment, um pouco mais claro para leitura
+    val muted = Color(0xFFA3AAD4)       // comment, um pouco mais claro para leitura
 
     // Cores do Drácula
     val purple = Color(0xFFBD93F9)
@@ -93,8 +93,10 @@ fun AppTheme(content: @Composable () -> Unit) {
             outline = C.cardBorder,
             error = C.danger,
         ),
-        content = content,
-    )
+    ) {
+        // Cor padrão de todo texto e ícone sem cor própria (antes saía quase preto).
+        CompositionLocalProvider(LocalContentColor provides C.text, content = content)
+    }
 }
 
 @Composable
