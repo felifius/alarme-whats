@@ -81,15 +81,28 @@ object Store {
         _settings.value = s
         val o = JSONObject().apply {
             put("enabled", s.enabled); put("pausedUntil", s.pausedUntil); put("ignoreGroups", s.ignoreGroups)
-            put("autoStopMin", s.autoStopMin); put("recent", JSONArray(s.recent))
+            put("autoStopMin", s.autoStopMin)
+            put("recent", JSONArray().apply {
+                s.recent.forEach { r -> put(JSONObject().put("name", r.name).put("ids", JSONArray(r.ids)).put("at", r.at)) }
+            })
         }
         sp.edit().putString(KEY_SETTINGS, o.toString()).apply()
     }
 
-    fun addRecent(name: String) {
-        val cur = _settings.value.recent
-        if (cur.firstOrNull() == name) return
-        setSettings { it.copy(recent = (listOf(name) + it.recent.filter { r -> r != name }).take(15)) }
+    fun addRecent(name: String, ids: List<String>) {
+        val now = System.currentTimeMillis()
+        val prev = _settings.value.recent.firstOrNull { it.name == name }
+        val merged = Recent(name, ((prev?.ids ?: emptyList()) + ids).distinct().take(6), now)
+        // Evita gravar a cada notificação repetida.
+        if (prev != null && prev.ids.containsAll(ids) && _settings.value.recent.firstOrNull()?.name == name && now - prev.at < 60_000L) return
+        setSettings { it.copy(recent = (listOf(merged) + it.recent.filter { r -> r.name != name }).take(20)) }
+    }
+
+    /** Guarda identificadores novos numa regra (o app aprende o número da pessoa no WhatsApp). */
+    fun learnIds(id: String, ids: List<String>) {
+        val r = rule(id) ?: return
+        val add = ids.filter { it.isNotBlank() && it !in r.waIds }
+        if (add.isNotEmpty()) upsert(r.copy(waIds = (r.waIds + add).toList().takeLast(8).toSet()))
     }
 
     private fun loadSettings(): Settings {
@@ -99,7 +112,7 @@ object Store {
             return Settings(
                 enabled = sp.getBoolean("enabled", true),
                 ignoreGroups = sp.getBoolean("ignore_groups", true),
-                recent = sp.getString("recent_senders", "").orEmpty().split('\n').filter { it.isNotBlank() },
+                recent = sp.getString("recent_senders", "").orEmpty().split('\n').filter { it.isNotBlank() }.map { Recent(it) },
             )
         }
         return runCatching {
@@ -110,7 +123,16 @@ object Store {
                 pausedUntil = o.optLong("pausedUntil", 0L),
                 ignoreGroups = o.optBoolean("ignoreGroups", true),
                 autoStopMin = o.optInt("autoStopMin", 3),
-                recent = (0 until r.length()).map { r.getString(it) },
+                recent = (0 until r.length()).map { i ->
+                    // v2 guardava só o nome (texto); v3 guarda objeto com identificadores.
+                    val o2 = r.optJSONObject(i)
+                    if (o2 == null) Recent(r.getString(i))
+                    else Recent(
+                        o2.optString("name"),
+                        o2.optJSONArray("ids")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+                        o2.optLong("at", 0L),
+                    )
+                },
             )
         }.getOrDefault(Settings())
     }

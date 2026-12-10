@@ -67,11 +67,19 @@ class WaListener : NotificationListenerService() {
             msgSender?.let { add(Matcher.clean(it)) }
             if (!isGroup && title != null) add(Matcher.clean(title))
         }.filter { it.isNotBlank() && !it.startsWith("WhatsApp", ignoreCase = true) }.distinct()
-        // O WhatsApp identifica a pessoa por "5511999999999@s.whatsapp.net": dá para comparar pelo número.
-        val numbers = listOfNotNull(person?.key, person?.uri).map { it.substringBefore('@') }
+        // Identificadores do WhatsApp para a conversa (ex.: "5511999999999@s.whatsapp.net").
+        // Servem para reconhecer a pessoa mesmo que o nome na agenda seja diferente.
+        val ids = buildList {
+            person?.key?.let { add(it) }
+            person?.uri?.let { add(it.removePrefix("tel:")) }
+            if (!isGroup) {
+                n.shortcutId?.let { add(it) }
+                sbn.tag?.let { add(it) }
+            }
+        }.map { it.trim() }.filter { it.contains('@') || Matcher.digits(it).length >= 8 }.distinct()
 
         val sender = names.firstOrNull() ?: return
-        Store.addRecent(sender)
+        Store.addRecent(sender, ids)
 
         val now = System.currentTimeMillis()
         val s = Store.settings.value
@@ -79,7 +87,9 @@ class WaListener : NotificationListenerService() {
         if (isGroup && s.ignoreGroups) return
 
         Store.cleanupExpired(now)
-        val rule = Store.rules.value.firstOrNull { it.enabled && Matcher.matches(it, names, numbers) } ?: return
+        val rule = Store.rules.value.firstOrNull { it.enabled && Matcher.matches(it, names, ids) } ?: return
+
+        Store.learnIds(rule.id, ids)
 
         val key = "$sender|$msgTime|$msgText"
         if (key in seen) return

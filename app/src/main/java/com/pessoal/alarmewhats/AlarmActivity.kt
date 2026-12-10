@@ -72,12 +72,12 @@ class AlarmActivity : ComponentActivity() {
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Brush.radialGradient(listOf(C.accentDim, C.bg), radius = 1400f))
+                .background(Brush.verticalGradient(listOf(C.accentBg, C.bg, C.bg)))
                 .systemBarsPadding()
                 .padding(horizontal = 22.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text("%02d:%02d".format(clock.hour, clock.minute), fontSize = 60.sp, fontWeight = FontWeight.ExtraLight, color = C.text)
+            Text("%02d:%02d".format(clock.hour, clock.minute), fontSize = 60.sp, fontWeight = FontWeight.ExtraLight, color = C.cyan)
             Spacer(Modifier.height(8.dp))
             Row(
                 Modifier
@@ -91,7 +91,7 @@ class AlarmActivity : ComponentActivity() {
                 LinearProgressIndicator(
                     progress = { vol },
                     modifier = Modifier.width(80.dp).height(5.dp).clip(RoundedCornerShape(3.dp)),
-                    color = C.accent,
+                    color = C.pink,
                     trackColor = C.field,
                 )
                 Spacer(Modifier.width(8.dp))

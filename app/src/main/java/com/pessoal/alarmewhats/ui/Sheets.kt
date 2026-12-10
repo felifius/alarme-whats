@@ -84,7 +84,7 @@ fun ContactSheet(ruleId: String, onDismiss: () -> Unit) {
                     Text(r.name, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Text(
                         if (Schedule.isActive(r)) "pode tocar agora" else "fora do horário agora",
-                        fontSize = 12.sp, color = C.muted,
+                        fontSize = 12.sp, color = if (Schedule.isActive(r)) C.green else C.muted,
                     )
                 }
                 AccentSwitch(r.enabled) { on -> edit { it.copy(enabled = on) } }
@@ -130,10 +130,10 @@ fun ContactSheet(ruleId: String, onDismiss: () -> Unit) {
                             Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .background(if (on) C.accentDim else C.field)
+                                .background(if (on) C.purple else C.raised)
                                 .clickable { edit { it.copy(days = if (on) it.days - d else it.days + d) } },
                             contentAlignment = Alignment.Center,
-                        ) { Text(l, color = if (on) C.avatarFg else C.muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
+                        ) { Text(l, color = if (on) C.onAccent else C.muted, fontWeight = FontWeight.SemiBold, fontSize = 13.sp) }
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -239,7 +239,7 @@ private fun TimeField(label: String, icon: ImageVector, min: Int, modifier: Modi
             Spacer(Modifier.width(5.dp))
             Text(label.uppercase(), fontSize = 11.sp, color = C.muted, fontWeight = FontWeight.SemiBold)
         }
-        Text(Schedule.hm(min), fontSize = 22.sp, color = C.accent, fontWeight = FontWeight.Bold)
+        Text(Schedule.hm(min), fontSize = 22.sp, color = C.cyan, fontWeight = FontWeight.Bold)
     }
 }
 

@@ -29,27 +29,46 @@ import com.pessoal.alarmewhats.Matcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Paleta Drácula (draculatheme.com). */
 object C {
-    val bg = Color(0xFF000000)
-    val card = Color(0xFF141418)
-    val cardBorder = Color(0xFF222228)
-    val raised = Color(0xFF1C1C22)
-    val field = Color(0xFF1F1F26)
-    val accent = Color(0xFFC58BFF)
-    val onAccent = Color(0xFF140B20)
-    val accentDim = Color(0xFF3B2A55)
-    val accentBg = Color(0xFF22183A)
-    val avatarBg = Color(0xFF2A1F3D)
-    val avatarFg = Color(0xFFE6D4FF)
-    val text = Color(0xFFE6E6EA)
-    val muted = Color(0xFF8E8E99)
-    val danger = Color(0xFFFF5C6C)
-    val warnBg = Color(0xFF2A2410)
-    val warnBorder = Color(0xFF5A4A15)
-    val warn = Color(0xFFFFD77A)
-    val errBg = Color(0xFF2A1216)
-    val errBorder = Color(0xFF5A2028)
-    val err = Color(0xFFFF9AA6)
+    // Base
+    val bg = Color(0xFF21222C)          // fundo, um tom abaixo do Drácula
+    val card = Color(0xFF282A36)        // fundo oficial do Drácula
+    val cardBorder = Color(0xFF383A4A)
+    val raised = Color(0xFF343746)
+    val field = Color(0xFF44475A)       // "current line"
+    val text = Color(0xFFF8F8F2)        // foreground
+    val muted = Color(0xFF8B93C1)       // comment, um pouco mais claro para leitura
+
+    // Cores do Drácula
+    val purple = Color(0xFFBD93F9)
+    val pink = Color(0xFFFF79C6)
+    val green = Color(0xFF50FA7B)
+    val cyan = Color(0xFF8BE9FD)
+    val orange = Color(0xFFFFB86C)
+    val yellow = Color(0xFFF1FA8C)
+    val red = Color(0xFFFF5555)
+
+    // Papéis
+    val accent = purple
+    val onAccent = Color(0xFF21222C)
+    val accentDim = Color(0xFF4A3F6B)
+    val accentBg = Color(0xFF2E2A45)
+    val avatarBg = Color(0xFF3A3550)
+    val avatarFg = text
+    val danger = red
+    val warnBg = Color(0xFF3A3326)
+    val warnBorder = Color(0xFF6B5532)
+    val warn = orange
+    val errBg = Color(0xFF3A2430)
+    val errBorder = Color(0xFF6B3040)
+    val err = Color(0xFFFF8A8A)
+
+    /** Cor do avatar escolhida pelo nome: cada pessoa fica sempre com a mesma cor. */
+    fun avatarColor(name: String): Color {
+        val opts = listOf(purple, pink, green, cyan, orange, yellow)
+        return opts[(name.hashCode() and 0x7fffffff) % opts.size]
+    }
 }
 
 @Composable
@@ -102,10 +121,10 @@ fun Tag(text: String, active: Boolean = true) {
     Text(
         text,
         fontSize = 11.sp,
-        color = if (active) C.accent else C.muted,
+        color = if (active) C.green else C.muted,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(if (active) C.avatarBg else C.field)
+            .background(if (active) C.green.copy(alpha = 0.12f) else C.field.copy(alpha = 0.6f))
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
@@ -209,12 +228,12 @@ fun Avatar(name: String, photoUri: String?, size: Dp = 42.dp, dashed: Boolean = 
             Modifier
                 .size(size)
                 .clip(CircleShape)
-                .then(if (dashed) Modifier.border(1.dp, C.muted, CircleShape) else Modifier.background(C.avatarBg)),
+                .then(if (dashed) Modifier.border(1.5.dp, C.purple, CircleShape) else Modifier.background(C.avatarColor(name).copy(alpha = 0.18f))),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 if (dashed) "+" else Matcher.initials(name),
-                color = C.avatarFg,
+                color = if (dashed) C.purple else C.avatarColor(name),
                 fontWeight = FontWeight.Bold,
                 fontSize = (size.value * 0.36f).sp,
             )

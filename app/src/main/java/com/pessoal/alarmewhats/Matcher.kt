@@ -33,19 +33,28 @@ object Matcher {
         return da.takeLast(8) == db.takeLast(8)
     }
 
+    /** Número de telefone contido num identificador do WhatsApp, se houver ("5511...@s.whatsapp.net" -> "5511..."). */
+    fun phoneOf(id: String): String? {
+        val lower = id.lowercase()
+        if (lower.contains("@lid") || lower.contains("@g.us") || lower.contains("@broadcast")) return null
+        val d = digits(id.substringBefore('@'))
+        return d.takeIf { it.length >= 8 }
+    }
+
     /**
-     * [names]: nomes vistos na notificação. [numbers]: números vistos (ex.: identificador do WhatsApp).
-     * Nome: igualdade ignorando maiúsculas, acentos e espaços extras. Número: últimos 8 dígitos.
+     * [names]: nomes vistos na notificação (como o WhatsApp mostra).
+     * [ids]: identificadores do WhatsApp vistos na notificação.
+     * Prioridade: identificador igual > número igual (últimos 8 dígitos) > nome igual.
      */
-    fun matches(rule: Rule, names: List<String>, numbers: List<String>): Boolean {
-        val entry = rule.name
-        if (looksLikeNumber(entry)) {
-            if ((names + numbers).any { sameNumber(entry, it) }) return true
-        } else if (names.any { norm(it) == norm(entry) }) {
-            return true
-        }
-        val phone = rule.phone ?: return false
-        return (names.filter { looksLikeNumber(it) } + numbers).any { sameNumber(phone, it) }
+    fun matches(rule: Rule, names: List<String>, ids: List<String>): Boolean {
+        if (ids.any { it in rule.waIds }) return true
+
+        val seenNumbers = ids.mapNotNull { phoneOf(it) } + names.filter { looksLikeNumber(it) }
+        val ruleNumbers = listOfNotNull(rule.phone, rule.name.takeIf { looksLikeNumber(it) }) +
+            rule.waIds.mapNotNull { phoneOf(it) }
+        if (seenNumbers.any { s -> ruleNumbers.any { sameNumber(s, it) } }) return true
+
+        return !looksLikeNumber(rule.name) && names.any { norm(it) == norm(rule.name) }
     }
 
     fun initials(name: String): String {

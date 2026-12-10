@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.pessoal.alarmewhats.AlarmInfo
 import com.pessoal.alarmewhats.AlarmPlayer
 import com.pessoal.alarmewhats.Matcher
+import com.pessoal.alarmewhats.Recent
 import com.pessoal.alarmewhats.Rule
 import com.pessoal.alarmewhats.Schedule
 import com.pessoal.alarmewhats.Store
@@ -198,7 +199,7 @@ fun HomeScreen(perms: PermState, onOpen: (String) -> Unit, onPick: () -> Unit, o
                             else -> "Vigiando ${rules.count { it.enabled }} contato${if (rules.count { it.enabled } == 1) "" else "s"}"
                         },
                         fontSize = 20.sp, fontWeight = FontWeight.Bold,
-                        color = if (s.enabled && !paused) C.accent else C.text,
+                        color = if (s.enabled && !paused) C.green else if (paused) C.orange else C.muted,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
@@ -239,7 +240,7 @@ fun HomeScreen(perms: PermState, onOpen: (String) -> Unit, onPick: () -> Unit, o
             ) {
                 Avatar("", null, 44.dp, dashed = true)
                 Spacer(Modifier.width(12.dp))
-                Text("Escolher na agenda", color = C.accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text("Escolher do WhatsApp", color = C.accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -251,7 +252,7 @@ fun HomeScreen(perms: PermState, onOpen: (String) -> Unit, onPick: () -> Unit, o
 fun ContactsScreen(onOpen: (String) -> Unit, onPick: () -> Unit) {
     val rules by Store.rules.collectAsState()
     val s by Store.settings.collectAsState()
-    val recents = s.recent.filter { name -> rules.none { Matcher.matches(it, listOf(name), emptyList()) } }
+    val recents = s.recent.filter { rc -> rules.none { Matcher.matches(it, listOf(rc.name), rc.ids) } }
 
     Column(
         Modifier
@@ -263,7 +264,7 @@ fun ContactsScreen(onOpen: (String) -> Unit, onPick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Contatos", fontSize = 30.sp, fontWeight = FontWeight.Bold)
-        PrimaryButton("Escolher na agenda", icon = Icons.Rounded.PersonAdd, onClick = onPick)
+        PrimaryButton("Escolher do WhatsApp", icon = Icons.Rounded.PersonAdd, onClick = onPick)
         if (rules.isNotEmpty()) AppCard {
             SectionLabel("Na lista")
             Spacer(Modifier.height(6.dp))
@@ -272,20 +273,27 @@ fun ContactsScreen(onOpen: (String) -> Unit, onPick: () -> Unit) {
         if (recents.isNotEmpty()) AppCard {
             SectionLabel("Escreveram recentemente no WhatsApp")
             Spacer(Modifier.height(6.dp))
-            recents.forEach { name ->
+            recents.forEach { rc ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Avatar(name, null, 40.dp)
+                    Avatar(rc.name, null, 40.dp)
                     Spacer(Modifier.width(12.dp))
-                    Text(name, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                    IconButton(onClick = {
-                        val r = Rule(name = name)
-                        Store.upsert(r)
-                        onOpen(r.id)
-                    }) { Icon(Icons.Rounded.AddCircle, "Adicionar", tint = C.accent) }
+                    Text(rc.name, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    IconButton(onClick = { onOpen(addFromRecent(rc)) }) { Icon(Icons.Rounded.AddCircle, "Adicionar", tint = C.accent) }
                 }
             }
         }
     }
+}
+
+/** Cria a regra a partir de quem escreveu no WhatsApp, com o nome e os identificadores exatos vistos. */
+fun addFromRecent(rc: Recent): String {
+    val r = Rule(
+        name = rc.name,
+        phone = rc.ids.firstNotNullOfOrNull { Matcher.phoneOf(it) },
+        waIds = rc.ids.toSet(),
+    )
+    Store.upsert(r)
+    return r.id
 }
 
 // ---------- Ajustes ----------
@@ -335,7 +343,7 @@ fun SettingsScreen(perms: PermState) {
             "Instalou pelo APK e o Android mostrou “Configuração restrita”? Vá em Configurações > Apps > Alarme Whats > ⋮ > Permitir configurações restritas.",
             fontSize = 12.sp, color = C.muted,
         )
-        Text("Versão 2.0", fontSize = 12.sp, color = C.muted)
+        Text("Versão 3.0", fontSize = 12.sp, color = C.muted)
     }
 }
 
@@ -344,7 +352,7 @@ private fun PermRow(label: String, ok: Boolean, onFix: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
             if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.Error, null,
-            tint = if (ok) C.accent else C.danger, modifier = Modifier.size(20.dp),
+            tint = if (ok) C.green else C.danger, modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(10.dp))
         Text(label, fontSize = 15.sp, modifier = Modifier.weight(1f))
@@ -352,57 +360,74 @@ private fun PermRow(label: String, ok: Boolean, onFix: () -> Unit) {
     }
 }
 
-// ---------- Escolher na agenda ----------
+// ---------- Escolher do WhatsApp ----------
 
-data class AgendaContact(val name: String, val phone: String, val photoUri: String?)
+/** Contato que tem WhatsApp, como o próprio WhatsApp registra no celular. */
+data class WaContact(val name: String, val jid: String, val photoUri: String?)
 
-private fun loadAgenda(ctx: Context): List<AgendaContact> {
-    val out = mutableListOf<AgendaContact>()
+private val WA_MIMES = listOf(
+    "vnd.android.cursor.item/vnd.com.whatsapp.profile",
+    "vnd.android.cursor.item/vnd.com.whatsapp.w4b.profile",
+)
+
+/**
+ * O WhatsApp cria no Android uma "conta" própria com cada contato que tem WhatsApp,
+ * guardando o identificador da conversa (ex.: 5511999999999@s.whatsapp.net).
+ * Assim a lista mostra só quem tem WhatsApp, com o número que o WhatsApp usa.
+ */
+private fun loadWhatsAppContacts(ctx: Context): List<WaContact> {
+    val out = mutableListOf<WaContact>()
     val cols = arrayOf(
-        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-        ContactsContract.CommonDataKinds.Phone.NUMBER,
-        ContactsContract.CommonDataKinds.Phone.PHOTO_THUMBNAIL_URI,
+        ContactsContract.Data.DISPLAY_NAME,
+        ContactsContract.Data.DATA1,
+        ContactsContract.Data.PHOTO_THUMBNAIL_URI,
     )
+    val sel = ContactsContract.Data.MIMETYPE + " IN (" + WA_MIMES.joinToString(",") { "?" } + ")"
     ctx.contentResolver.query(
-        ContactsContract.CommonDataKinds.Phone.CONTENT_URI, cols, null, null,
-        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " COLLATE LOCALIZED ASC",
+        ContactsContract.Data.CONTENT_URI, cols, sel, WA_MIMES.toTypedArray(),
+        ContactsContract.Data.DISPLAY_NAME + " COLLATE LOCALIZED ASC",
     )?.use { c ->
         while (c.moveToNext()) {
-            val name = c.getString(0) ?: continue
-            out.add(AgendaContact(name, c.getString(1).orEmpty(), c.getString(2)))
+            val jid = c.getString(1) ?: continue
+            val name = c.getString(0)?.takeIf { it.isNotBlank() } ?: Matcher.phoneOf(jid)?.let { "+$it" } ?: continue
+            out.add(WaContact(name, jid, c.getString(2)))
         }
     }
-    return out.distinctBy { it.name }
+    return out.distinctBy { it.jid }
 }
 
 @Composable
 fun PickerScreen(onBack: () -> Unit, onPicked: (String) -> Unit) {
     val ctx = LocalContext.current
     val rules by Store.rules.collectAsState()
-    val recentAll by Store.settings.collectAsState()
+    val settings by Store.settings.collectAsState()
     var granted by remember {
         mutableStateOf(ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    var all by remember { mutableStateOf<List<AgendaContact>?>(null) }
+    var all by remember { mutableStateOf<List<WaContact>?>(null) }
     var query by remember { mutableStateOf("") }
 
     LaunchedEffect(granted) {
         if (!granted) ask.launch(Manifest.permission.READ_CONTACTS)
-        else all = withContext(Dispatchers.IO) { runCatching { loadAgenda(ctx) }.getOrDefault(emptyList()) }
+        else all = withContext(Dispatchers.IO) { runCatching { loadWhatsAppContacts(ctx) }.getOrDefault(emptyList()) }
     }
 
-    fun existing(name: String, phone: String?) =
-        rules.firstOrNull { Matcher.matches(it, listOf(name), listOfNotNull(phone)) }
+    fun existing(name: String, ids: List<String>) = rules.firstOrNull { Matcher.matches(it, listOf(name), ids) }
 
     val q = Matcher.norm(query)
-    val list = all.orEmpty().filter { q.isEmpty() || Matcher.norm(it.name).contains(q) || (q.any { ch -> ch.isDigit() } && Matcher.digits(it.phone).contains(Matcher.digits(query))) }
-    val recents = recentAll.recent.filter { q.isEmpty() || Matcher.norm(it).contains(q) }
+    val qDigits = Matcher.digits(query)
+    fun hit(name: String, ids: List<String>) =
+        q.isEmpty() || Matcher.norm(name).contains(q) ||
+            (qDigits.length >= 3 && ids.any { Matcher.digits(it.substringBefore('@')).contains(qDigits) })
+    val recents = settings.recent.filter { hit(it.name, it.ids) }
+    val recentIds = settings.recent.flatMap { it.ids }.toSet()
+    val list = all.orEmpty().filter { it.jid !in recentIds && hit(it.name, listOf(it.jid)) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().imePadding()) {
         Row(Modifier.padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Rounded.ArrowBack, "Voltar") }
-            Text("Escolher contato", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            Text("Contatos do WhatsApp", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
         }
         OutlinedTextField(
             value = query,
@@ -411,47 +436,63 @@ fun PickerScreen(onBack: () -> Unit, onPicked: (String) -> Unit) {
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = C.accent, unfocusedBorderColor = C.cardBorder,
+                focusedContainerColor = C.card, unfocusedContainerColor = C.card, cursorColor = C.accent,
+            ),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
         )
         Spacer(Modifier.height(8.dp))
 
-        if (!granted) {
-            Column(Modifier.padding(20.dp)) {
-                Text("Para buscar na agenda, o app precisa ver seus contatos. Eles não saem do celular.", color = C.muted)
-                Spacer(Modifier.height(12.dp))
-                PrimaryButton("Permitir acesso aos contatos") { ask.launch(Manifest.permission.READ_CONTACTS) }
-            }
-        }
-
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
             if (recents.isNotEmpty()) {
-                item { SectionLabel("Escreveram recentemente no WhatsApp"); Spacer(Modifier.height(4.dp)) }
-                items(recents, key = { "r-$it" }) { name ->
-                    val ex = existing(name, null)
-                    PickRow(name, null, null, ex != null) {
-                        if (ex != null) onPicked(ex.id) else { val r = Rule(name = name); Store.upsert(r); onPicked(r.id) }
+                item {
+                    SectionLabel("Conversas recentes")
+                    Text("Nome exatamente como aparece no WhatsApp", fontSize = 11.sp, color = C.muted)
+                    Spacer(Modifier.height(4.dp))
+                }
+                items(recents, key = { "r-${it.name}" }) { rc ->
+                    val ex = existing(rc.name, rc.ids)
+                    PickRow(rc.name, rc.ids.firstNotNullOfOrNull { Matcher.phoneOf(it) }?.let { "+$it" }, null, ex != null) {
+                        if (ex != null) { Store.learnIds(ex.id, rc.ids); onPicked(ex.id) } else onPicked(addFromRecent(rc))
                     }
                 }
-                item { Spacer(Modifier.height(12.dp)) }
+                item { Spacer(Modifier.height(14.dp)) }
             }
-            if (granted) {
-                item { SectionLabel("Da agenda"); Spacer(Modifier.height(4.dp)) }
+
+            if (!granted) {
+                item {
+                    Text(
+                        "Para listar todos os seus contatos que têm WhatsApp, o app precisa ler os contatos do celular. Nada sai do aparelho.",
+                        color = C.muted, fontSize = 13.sp,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    PrimaryButton("Permitir") { ask.launch(Manifest.permission.READ_CONTACTS) }
+                }
+            } else {
+                item { SectionLabel("Todos com WhatsApp"); Spacer(Modifier.height(4.dp)) }
                 if (all == null) item { CircularProgressIndicator(Modifier.padding(16.dp), color = C.accent) }
-                items(list, key = { "a-${it.name}" }) { c ->
-                    val ex = existing(c.name, c.phone)
-                    PickRow(c.name, c.phone, c.photoUri, ex != null) {
-                        if (ex != null) onPicked(ex.id)
+                items(list, key = { "w-${it.jid}" }) { c ->
+                    val ex = existing(c.name, listOf(c.jid))
+                    PickRow(c.name, Matcher.phoneOf(c.jid)?.let { "+$it" }, c.photoUri, ex != null) {
+                        if (ex != null) { Store.learnIds(ex.id, listOf(c.jid)); onPicked(ex.id) }
                         else {
-                            val r = Rule(name = c.name, phone = c.phone.ifBlank { null }, photoUri = c.photoUri)
+                            val r = Rule(name = c.name, phone = Matcher.phoneOf(c.jid), photoUri = c.photoUri, waIds = setOf(c.jid))
                             Store.upsert(r); onPicked(r.id)
                         }
                     }
                 }
-                if (query.isNotBlank() && list.isEmpty() && all != null) item {
-                    Text("Ninguém com “$query” na agenda.", color = C.muted, modifier = Modifier.padding(vertical = 12.dp))
-                    TextButton(onClick = { val r = Rule(name = query.trim()); Store.upsert(r); onPicked(r.id) }) {
-                        Text("Adicionar “${query.trim()}” mesmo assim", color = C.accent)
-                    }
+                if (all != null && all!!.isEmpty()) item {
+                    Text(
+                        "O WhatsApp não compartilhou a lista de contatos neste celular. Use as conversas recentes acima: peça para a pessoa mandar uma mensagem e ela aparece aqui.",
+                        color = C.muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                }
+            }
+            if (query.isNotBlank() && recents.isEmpty() && list.isEmpty() && all != null) item {
+                Text("Ninguém com “$query”.", color = C.muted, modifier = Modifier.padding(vertical = 12.dp))
+                TextButton(onClick = { val r = Rule(name = query.trim()); Store.upsert(r); onPicked(r.id) }) {
+                    Text("Adicionar “${query.trim()}” pelo nome", color = C.accent)
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }
@@ -473,12 +514,12 @@ private fun PickRow(name: String, phone: String?, photo: String?, inList: Boolea
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(name, fontSize = 15.sp, maxLines = 1)
-            val sub = listOfNotNull(phone?.takeIf { it.isNotBlank() }, if (inList) "já na lista" else null).joinToString(" · ")
+            val sub = listOfNotNull(phone, if (inList) "já na lista" else null).joinToString(" · ")
             if (sub.isNotEmpty()) Text(sub, fontSize = 12.sp, color = C.muted, maxLines = 1)
         }
         Icon(
             if (inList) Icons.Rounded.Check else Icons.Rounded.AddCircleOutline, null,
-            tint = C.accent, modifier = Modifier.size(24.dp),
+            tint = if (inList) C.green else C.accent, modifier = Modifier.size(24.dp),
         )
     }
 }

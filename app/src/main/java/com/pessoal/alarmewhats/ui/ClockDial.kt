@@ -96,7 +96,7 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
                 }
         ) {
             val c = Offset(this.size.width / 2f, this.size.height / 2f)
-            drawCircle(C.field, radius, c, style = Stroke(strokePx))
+            drawCircle(C.raised, radius, c, style = Stroke(strokePx))
 
             // Marcas das horas
             for (h in 0 until 24) {
@@ -104,7 +104,7 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
                 val inner = radius - strokePx / 2f - (if (h % 3 == 0) 9.dp.toPx() else 5.dp.toPx())
                 val outer = radius - strokePx / 2f - 2.dp.toPx()
                 drawLine(
-                    if (h % 3 == 0) Color(0xFF55555F) else Color(0xFF33333B),
+                    if (h % 3 == 0) C.field else C.cardBorder,
                     Offset(c.x + inner * sin(a), c.y - inner * cos(a)),
                     Offset(c.x + outer * sin(a), c.y - outer * cos(a)),
                     strokeWidth = 1.5.dp.toPx(),
@@ -130,7 +130,9 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
             var sweep = ((curEnd - curStart + DAY) % DAY).toFloat() / DAY * 360f
             if (sweep == 0f) sweep = 360f
             drawArc(
-                color = C.accent,
+                brush = androidx.compose.ui.graphics.Brush.sweepGradient(
+                    listOf(C.purple, C.pink, C.purple), center = c,
+                ),
                 startAngle = curStart.toFloat() / DAY * 360f - 90f,
                 sweepAngle = sweep,
                 useCenter = false,
@@ -158,7 +160,7 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
 
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(Schedule.duration(curStart, curEnd), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = C.text)
-            Text("${Schedule.hm(curStart)} → ${Schedule.hm(curEnd)}", fontSize = 12.sp, color = C.muted)
+            Text("${Schedule.hm(curStart)} → ${Schedule.hm(curEnd)}", fontSize = 12.sp, color = C.cyan)
         }
     }
 }
