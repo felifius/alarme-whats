@@ -31,14 +31,14 @@ import kotlinx.coroutines.withContext
 
 /** Paleta Drácula (draculatheme.com). */
 object C {
-    // Base
-    val bg = Color(0xFF21222C)          // fundo, um tom abaixo do Drácula
-    val card = Color(0xFF282A36)        // fundo oficial do Drácula
-    val cardBorder = Color(0xFF383A4A)
-    val raised = Color(0xFF343746)
-    val field = Color(0xFF44475A)       // "current line"
-    val text = Color(0xFFF8F8F2)        // foreground
-    val muted = Color(0xFFA3AAD4)       // comment, um pouco mais claro para leitura
+    // Base, como no Drácula do VS Code
+    val bg = Color(0xFF282A36)          // editor
+    val card = Color(0xFF21222C)        // barra lateral
+    val cardBorder = Color(0xFF191A21)  // bordas e abas
+    val raised = Color(0xFF343746)      // barra de atividades
+    val field = Color(0xFF44475A)       // seleção / linha atual
+    val text = Color(0xFFF8F8F2)        // texto principal
+    val muted = Color(0xFFA9B1D6)       // comentário (#6272A4) clareado para ler em letras pequenas
 
     // Cores do Drácula
     val purple = Color(0xFFBD93F9)
@@ -53,7 +53,7 @@ object C {
     val accent = purple
     val onAccent = Color(0xFF21222C)
     val accentDim = Color(0xFF4A3F6B)
-    val accentBg = Color(0xFF2E2A45)
+    val accentBg = Color(0xFF2F2B45)
     val avatarBg = Color(0xFF3A3550)
     val avatarFg = text
     val danger = red
@@ -114,7 +114,7 @@ fun AppCard(modifier: Modifier = Modifier, color: Color = C.card, border: Color 
 
 @Composable
 fun SectionLabel(text: String) {
-    Text(text.uppercase(), color = C.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
+    Text(text.uppercase(), color = C.purple, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.6.sp)
 }
 
 /** Etiqueta pequena (ex.: "22:00–07:00 · seg–sex"). */

@@ -12,8 +12,8 @@ android {
         applicationId = "com.pessoal.alarmewhats"
         minSdk = 28
         targetSdk = 34
-        versionCode = 4
-        versionName = "3.1"
+        versionCode = 5
+        versionName = "3.2"
     }
 
     // Chave fixa no repositório: assim cada nova versão instala por cima da anterior.
