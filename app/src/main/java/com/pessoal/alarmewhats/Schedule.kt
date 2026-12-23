@@ -76,6 +76,79 @@ object Schedule {
         }
     }
 
+    // ---------- Linha do tempo ----------
+
+    /** Pode tocar no instante [t]? Junta pausa geral, regra ligada, silêncio do contato e horário. */
+    fun canRing(r: Rule, t: Long, s: Settings): Boolean =
+        s.enabled && r.enabled && t >= s.pausedUntil && t >= r.silencedUntil && isActive(r, t)
+
+    /** Janelas da regra que encostam em [from, to), em milissegundos. "Sempre" vira uma faixa inteira. */
+    fun windows(r: Rule, from: Long, to: Long): List<Pair<Long, Long>> {
+        val all = when (r.mode) {
+            Mode.ALWAYS -> return listOf(from to to)
+            Mode.ONCE -> listOfNotNull(onceWindow(r))
+            Mode.RECURRING -> {
+                val d0 = at(from).toLocalDate().minusDays(1)
+                val d1 = at(to).toLocalDate()
+                generateSequence(d0) { it.plusDays(1) }.takeWhile { !it.isAfter(d1) }.mapNotNull { windowOn(r, it) }.toList()
+            }
+        }
+        return all.map { it.start.toInstant().toEpochMilli() to it.end.toInstant().toEpochMilli() }
+            .filter { (a, b) -> b > from && a < to }
+    }
+
+    fun isNight(t: Long): Boolean = at(t).hour.let { it >= 20 || it < 8 }
+
+    /** Início da faixa de 12 h (Noite 20h–8h, Dia 8h–20h) que contém [t], ou da próxima se [t] não cabe nela. */
+    fun bandStart(t: Long, night: Boolean): Long {
+        val hour = if (night) 20 else 8
+        val d = at(t).toLocalDate()
+        return (-1L..1L).map { d.plusDays(it).atTime(hour, 0).atZone(zone).toInstant().toEpochMilli() }
+            .first { t < it + 12 * 3_600_000L }
+    }
+
+    /** "Mãe e Bruno podem te acordar." */
+    fun sentence(names: List<String>): String = when (names.size) {
+        0 -> "Ninguém pode te acordar."
+        1 -> "Só ${names[0]} pode te acordar."
+        2, 3 -> names.dropLast(1).joinToString(", ") + " e ${names.last()} podem te acordar."
+        else -> "${names[0]}, ${names[1]} e mais ${names.size - 2} podem te acordar."
+    }
+
+    fun minuteOfDay(t: Long): Int = at(t).let { it.hour * 60 + it.minute }
+    fun clock(t: Long): String = at(t).let { "%02d:%02d".format(it.hour, it.minute) }
+    fun epochDay(t: Long): Long = at(t).toLocalDate().toEpochDay()
+
+    /** "Hoje, 23:40", "Amanhã, 02:00" ou "Sex, 26/12, 23:00". */
+    fun momentLabel(t: Long, now: Long = System.currentTimeMillis()): String =
+        dayLabel(epochDay(t), now).replaceFirstChar { it.uppercase() } + ", " + clock(t)
+
+    /** "hoje", "amanhã" ou "sex, 26/12". */
+    fun dayLabel(epochDay: Long, now: Long = System.currentTimeMillis()): String {
+        val today = at(now).toLocalDate().toEpochDay()
+        return when (epochDay) {
+            today -> "hoje"
+            today + 1 -> "amanhã"
+            else -> {
+                val d = LocalDate.ofEpochDay(epochDay)
+                "${d.dayOfWeek.getDisplayName(TextStyle.SHORT, ptBR).removeSuffix(".")}, %02d/%02d".format(d.dayOfMonth, d.monthValue)
+            }
+        }
+    }
+
+    /** Texto curto da linha do contato: "22:00 às 07:00, seg a sex, se insistir". */
+    fun rowText(r: Rule, now: Long = System.currentTimeMillis()): String {
+        if (!r.enabled) return "Desligado"
+        if (r.silencedUntil > now) return "Em silêncio até ${whenText(r.silencedUntil, now)}"
+        val base = when (r.mode) {
+            Mode.ALWAYS -> "Sempre"
+            Mode.RECURRING -> "${hm(r.startMin)} às ${hm(r.endMin)}" + if (r.days.size == 7) "" else ", ${daysText(r.days)}"
+            Mode.ONCE -> dayLabel(r.onceDay, now).let { if (it.contains(',')) it else "Só $it" }
+                .replaceFirstChar { it.uppercase() } + ", ${hm(r.startMin)} às ${hm(r.endMin)}"
+        }
+        return base + if (r.insist) ", se insistir" else ""
+    }
+
     // ---------- Textos ----------
 
     fun hm(min: Int) = "%02d:%02d".format((min / 60) % 24, min % 60)
@@ -92,7 +165,7 @@ object Schedule {
 
     fun daysText(days: Set<Int>): String = when {
         days.size == 7 -> "todo dia"
-        days == (1..5).toSet() -> "seg–sex"
+        days == (1..5).toSet() -> "seg a sex"
         days == setOf(6, 7) -> "fim de semana"
         days.isEmpty() -> "nenhum dia"
         else -> days.sorted().joinToString(", ") { dayShort[it - 1] }

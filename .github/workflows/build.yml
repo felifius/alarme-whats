@@ -24,7 +24,7 @@ jobs:
       - name: Compilar
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew testDebugUnitTest assembleDebug --stacktrace
 
       - name: Renomear APK
         run: cp app/build/outputs/apk/debug/app-debug.apk AlarmeWhats.apk

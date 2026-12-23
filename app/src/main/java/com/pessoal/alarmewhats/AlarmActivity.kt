@@ -1,28 +1,31 @@
 package com.pessoal.alarmewhats
 
+import android.graphics.Color as AColor
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Chat
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material3.Icon
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -30,10 +33,8 @@ import androidx.compose.ui.unit.sp
 import com.pessoal.alarmewhats.ui.AppTheme
 import com.pessoal.alarmewhats.ui.Avatar
 import com.pessoal.alarmewhats.ui.C
-import com.pessoal.alarmewhats.ui.OutlineButton
-import com.pessoal.alarmewhats.ui.PrimaryButton
+import com.pessoal.alarmewhats.ui.Display
 import kotlinx.coroutines.delay
-import java.time.LocalTime
 
 /** Tela cheia que aparece por cima da tela de bloqueio enquanto o alarme toca. */
 class AlarmActivity : ComponentActivity() {
@@ -43,7 +44,7 @@ class AlarmActivity : ComponentActivity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        enableEdgeToEdge()
+        enableEdgeToEdge(SystemBarStyle.dark(AColor.TRANSPARENT), SystemBarStyle.dark(AColor.TRANSPARENT))
         Store.init(this)
 
         if (!AlarmPlayer.isRinging) {
@@ -64,82 +65,84 @@ class AlarmActivity : ComponentActivity() {
 
     @Composable
     private fun AlarmScreen(info: AlarmInfo, vol: Float) {
-        var clock by remember { mutableStateOf(LocalTime.now()) }
-        LaunchedEffect(Unit) { while (true) { clock = LocalTime.now(); delay(5_000) } }
+        var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(Unit) { while (true) { delay(5_000); now = System.currentTimeMillis() } }
         val rule = Store.rule(info.ruleId)
-        val minutes = ((System.currentTimeMillis() - info.firstAt) / 60_000L).coerceAtLeast(0)
+        val minutes = ((now - info.firstAt) / 60_000L).coerceAtLeast(0)
+        val auto = Store.settings.value.autoStopMin
+        val nameSize = when { info.name.length > 18 -> 48; info.name.length > 10 -> 60; else -> 76 }
 
         Column(
             Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(C.accentBg, C.bg, C.bg)))
+                .background(C.alarm)
                 .systemBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .padding(horizontal = 26.dp)
+                .padding(top = 36.dp, bottom = 22.dp),
         ) {
-            Text("%02d:%02d".format(clock.hour, clock.minute), fontSize = 60.sp, fontWeight = FontWeight.ExtraLight, color = C.cyan)
-            Spacer(Modifier.height(8.dp))
-            Row(
-                Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(C.raised)
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(Icons.Rounded.VolumeUp, null, tint = C.muted, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (info.count <= 1) "Mensagem no WhatsApp"
+                        else "${info.count} mensagens em ${if (minutes < 1) "menos de 1" else minutes} min",
+                        fontSize = 18.sp, color = C.ink, modifier = Modifier.weight(1f),
+                    )
+                    Avatar(info.name, info.photoUri, 52.dp)
+                }
+                Text(
+                    info.name,
+                    style = Display,
+                    fontSize = nameSize.sp,
+                    lineHeight = (nameSize * 0.98f).sp,
+                    color = C.ink,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 22.dp).semantics { heading() },
+                )
+                info.messages.forEach {
+                    Text("“$it”", fontSize = 24.sp, lineHeight = 31.sp, color = C.ink, modifier = Modifier.padding(bottom = 10.dp))
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("Para sozinho em $auto min", fontSize = 16.sp, color = C.alarmSub)
+                Spacer(Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = { vol },
-                    modifier = Modifier.width(80.dp).height(5.dp).clip(RoundedCornerShape(3.dp)),
-                    color = C.pink,
-                    trackColor = C.field,
+                    modifier = Modifier
+                        .width(120.dp)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .semantics { contentDescription = if (vol < 0.99f) "Volume subindo" else "Volume máximo" },
+                    color = C.ink,
+                    trackColor = Color(0x33000000),
                 )
-                Spacer(Modifier.width(8.dp))
-                Text(if (vol < 0.99f) "subindo" else "máximo", fontSize = 12.sp, color = C.muted)
             }
-
-            Spacer(Modifier.height(24.dp))
-            Avatar(info.name, info.photoUri, 84.dp)
-            Spacer(Modifier.height(10.dp))
-            Text(info.name, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-            Text(
-                if (info.count <= 1) "mandou mensagem no WhatsApp"
-                else "${info.count} mensagens em ${if (minutes < 1) "menos de 1" else minutes} min",
-                fontSize = 14.sp, color = C.muted,
-            )
 
             Spacer(Modifier.height(16.dp))
-            if (info.messages.isNotEmpty()) {
-                Column(
+            if (info.contentIntent != null) {
+                Button(
+                    onClick = { AlarmPlayer.openConversation(this@AlarmActivity) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0x40000000), contentColor = C.ink),
+                ) { Text("Abrir conversa", fontSize = 18.sp, fontWeight = FontWeight.SemiBold) }
+                Spacer(Modifier.height(10.dp))
+            }
+            Button(
+                onClick = { AlarmPlayer.stop(this@AlarmActivity) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp),
+                shape = RoundedCornerShape(24.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = C.ink, contentColor = C.onInk),
+            ) { Text("Parar", fontSize = 24.sp, fontWeight = FontWeight.SemiBold) }
+            if (rule != null) {
+                Box(
                     Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(C.raised)
-                        .border(1.dp, C.cardBorder, RoundedCornerShape(20.dp))
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .heightIn(min = 56.dp)
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(role = Role.Button) { AlarmPlayer.stopAndSilence(this@AlarmActivity) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    info.messages.forEach { Text(it, fontSize = 15.sp, color = C.text) }
+                    Text(Schedule.silenceLabel(rule), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = C.ink, textAlign = TextAlign.Center)
                 }
-            }
-            Spacer(Modifier.weight(0.01f).heightIn(min = 16.dp))
-
-            if (info.contentIntent != null) {
-                PrimaryButton("Abrir conversa", color = C.field, textColor = C.text, icon = Icons.Rounded.Chat) {
-                    AlarmPlayer.openConversation(this@AlarmActivity)
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-            PrimaryButton("Parar", color = C.danger, textColor = androidx.compose.ui.graphics.Color.White, icon = Icons.Rounded.Close) {
-                AlarmPlayer.stop(this@AlarmActivity)
-            }
-            if (rule != null) {
-                Spacer(Modifier.height(10.dp))
-                OutlineButton(Schedule.silenceLabel(rule)) { AlarmPlayer.stopAndSilence(this@AlarmActivity) }
-                Spacer(Modifier.height(6.dp))
-                Text("Já acordou? Esse contato não dispara de novo até lá.", fontSize = 11.sp, color = C.muted)
             }
         }
     }

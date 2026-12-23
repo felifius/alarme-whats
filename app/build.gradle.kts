@@ -12,8 +12,8 @@ android {
         applicationId = "com.pessoal.alarmewhats"
         minSdk = 28
         targetSdk = 34
-        versionCode = 5
-        versionName = "3.2"
+        versionCode = 6
+        versionName = "4.0"
     }
 
     // Chave fixa no repositório: assim cada nova versão instala por cima da anterior.
@@ -58,4 +58,5 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    testImplementation("junit:junit:4.13.2")
 }

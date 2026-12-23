@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -73,7 +75,12 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
     }
     fun circDist(a: Int, b: Int): Int { val d = abs(a - b) % DAY; return min(d, DAY - d) }
 
-    Box(Modifier.size(size)) {
+    Box(
+        Modifier
+            .size(size)
+            // O arraste é só visual; pelo leitor de tela, os campos Das e Até fazem o mesmo.
+            .clearAndSetSemantics { contentDescription = "Relógio: das ${Schedule.hm(startMin)} às ${Schedule.hm(endMin)}" }
+    ) {
         Canvas(
             Modifier
                 .fillMaxSize()
@@ -96,7 +103,7 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
                 }
         ) {
             val c = Offset(this.size.width / 2f, this.size.height / 2f)
-            drawCircle(C.raised, radius, c, style = Stroke(strokePx))
+            drawCircle(C.ctl, radius, c, style = Stroke(strokePx))
 
             // Marcas das horas
             for (h in 0 until 24) {
@@ -104,7 +111,7 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
                 val inner = radius - strokePx / 2f - (if (h % 3 == 0) 9.dp.toPx() else 5.dp.toPx())
                 val outer = radius - strokePx / 2f - 2.dp.toPx()
                 drawLine(
-                    if (h % 3 == 0) C.field else C.cardBorder,
+                    if (h % 3 == 0) C.off else C.line,
                     Offset(c.x + inner * sin(a), c.y - inner * cos(a)),
                     Offset(c.x + outer * sin(a), c.y - outer * cos(a)),
                     strokeWidth = 1.5.dp.toPx(),
@@ -114,7 +121,7 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
             // Números 0, 3, 6...
             val paint = Paint().apply {
                 isAntiAlias = true
-                color = C.muted.toArgb()
+                color = C.ink3.toArgb()
                 textSize = 11.sp.toPx()
                 textAlign = Paint.Align.CENTER
             }
@@ -130,9 +137,7 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
             var sweep = ((curEnd - curStart + DAY) % DAY).toFloat() / DAY * 360f
             if (sweep == 0f) sweep = 360f
             drawArc(
-                brush = androidx.compose.ui.graphics.Brush.sweepGradient(
-                    listOf(C.purple, C.pink, C.purple), center = c,
-                ),
+                color = C.ink.copy(alpha = 0.55f),
                 startAngle = curStart.toFloat() / DAY * 360f - 90f,
                 sweepAngle = sweep,
                 useCenter = false,
@@ -142,8 +147,8 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
             )
 
             // Alças
-            drawCircle(Color.White, handlePx / 2f, pointOf(curStart))
-            drawCircle(Color.White, handlePx / 2f, pointOf(curEnd))
+            drawCircle(C.ink, handlePx / 2f, pointOf(curStart))
+            drawCircle(C.ink, handlePx / 2f, pointOf(curEnd))
         }
 
         // Ícones dentro das alças (posição exata, calculada pela hora)
@@ -151,7 +156,7 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
         listOf(curStart to Icons.Rounded.Bedtime, curEnd to Icons.Rounded.WbSunny).forEach { (m, icon) ->
             val p = pointOf(m)
             Icon(
-                icon, null, tint = C.onAccent,
+                icon, null, tint = C.onInk,
                 modifier = Modifier
                     .offset { IntOffset((p.x - iconPx / 2f).roundToInt(), (p.y - iconPx / 2f).roundToInt()) }
                     .size(18.dp),
@@ -159,8 +164,8 @@ fun ClockDial(startMin: Int, endMin: Int, onChange: (Int, Int) -> Unit, size: Dp
         }
 
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(Schedule.duration(curStart, curEnd), fontSize = 26.sp, fontWeight = FontWeight.Bold, color = C.text)
-            Text("${Schedule.hm(curStart)} → ${Schedule.hm(curEnd)}", fontSize = 12.sp, color = C.cyan)
+            Text(Schedule.duration(curStart, curEnd), fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = C.ink)
+            Text("${Schedule.hm(curStart)} → ${Schedule.hm(curEnd)}", fontSize = 13.sp, color = C.ink2)
         }
     }
 }
